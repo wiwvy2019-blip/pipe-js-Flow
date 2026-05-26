@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <title>Pipe-JS Pro | Professional Engineering Solver</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+
+  <!-- External CDN dependencies -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link  href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link  rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.4.4/lz-string.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <!-- App styles -->
+  <link rel="stylesheet" href="src/styles/main.css"/>
+</head>
+<body>
+
+<!-- ─── MAP LAYER ───────────────────────────────────────── -->
+<div id="map"></div>
+
+<!-- ─── UI LAYER ────────────────────────────────────────── -->
+<div class="ui-layer">
+
+  <!-- TOP LEFT: MENU -->
+  <div style="position:fixed;top:14px;left:14px;">
+    <button class="float-btn" onclick="toggleDrawer()"><i class="fas fa-bars"></i><span>เมนู</span></button>
+  </div>
+
+  <!-- TOP RIGHT: TOOLBAR -->
+  <div style="position:fixed;top:14px;right:14px;display:flex;gap:8px;align-items:center;">
+    <button class="float-btn" id="btn-undo" onclick="undo()" title="ย้อนกลับ"><i class="fas fa-undo"></i></button>
+    <button class="float-btn" id="btn-redo" onclick="redo()" title="ทำซ้ำ"><i class="fas fa-redo"></i></button>
+    <div style="width:1px;height:28px;background:#e2e8f0;margin:0 2px;"></div>
+    <button class="float-btn" onclick="openAdvisor()" title="ผู้ช่วยวิเคราะห์ระบบ"><i class="fas fa-lightbulb" style="color:#f59e0b;"></i><span style="color:#d97706;">แนะนำ</span></button>
+    <button class="float-btn" onclick="openReport()" title="รายงาน"><i class="fas fa-table-list"></i><span>รายงาน</span></button>
+    <button class="float-btn" onclick="forceMapFix()"><i class="fas fa-sync-alt"></i></button>
+    <button class="float-btn" onclick="locate()"><i class="fas fa-crosshairs"></i></button>
+    <button class="float-btn active" id="btn-res" onclick="toggleRes()"><i class="fas fa-tags"></i><span id="btn-res-label">ซ่อนป้าย</span></button>
+  </div>
+
+  <!-- SYSTEM SUMMARY -->
+  <div id="sysSummary" class="system-summary">
+    <div class="sys-hdr" id="sysHdrTitle">⚡ System Status</div>
+    <div class="sys-row"><span class="sys-label">🔵 Supply รวม</span><span class="sys-val" style="color:#60a5fa;" id="val-supply">—</span></div>
+    <div class="sys-row"><span class="sys-label">🔴 Demand รวม</span><span class="sys-val" style="color:#f87171;" id="val-demand">—</span></div>
+    <div class="sys-divider"></div>
+    <div class="sys-row"><span class="sys-label">🟡 Press ต่ำสุด</span><span class="sys-val" style="color:#fbbf24;" id="val-min-p">—</span></div>
+    <div class="sys-row"><span class="sys-label">🔴 Press สูงสุด</span><span class="sys-val" id="val-max-p" style="color:rgba(255,255,255,0.7);">—</span></div>
+    <div class="sys-row"><span class="sys-label">📉 HL สูงสุด</span><span class="sys-val" style="color:#f87171;" id="val-max-hl">—</span></div>
+    <div class="sys-row"><span class="sys-label">⚡ Velocity max</span><span class="sys-val" style="color:#c084fc;" id="val-max-v">—</span></div>
+    <div class="sys-divider"></div>
+    <div class="sys-row"><span class="sys-label">🔢 Nodes / Pipes</span><span class="sys-val" style="color:rgba(255,255,255,0.7);" id="val-count">—</span></div>
+    <div class="sys-row"><span class="sys-label">🔄 Iterations</span><span class="sys-val" style="color:rgba(255,255,255,0.7);" id="val-iters">—</span></div>
+    <div class="sys-row"><span class="sys-label">✅ Converged</span><span class="sys-val" id="val-conv">—</span></div>
+  </div>
+
+  <!-- EPS TIMELINE PANEL -->
+  <div id="epsPanel" class="eps-panel">
+    <button onclick="playEPS()" id="btn-play" style="background:var(--primary);color:white;border:none;width:36px;height:36px;border-radius:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(37,99,235,0.3);"><i class="fas fa-play"></i></button>
+    <div class="eps-time-lbl" id="epsTimeLbl">00:00</div>
+    <input type="range" id="epsSlider" class="eps-slider" min="0" max="24" value="0" step="1" oninput="scrubEPS()">
+    <div style="font-size:10px;font-weight:800;color:#64748b;font-family:var(--sans);">EPS TIME</div>
+  </div>
+
+  <!-- PIPE CTX MENU -->
+  <div id="pipe-ctx-menu" class="hidden fixed bg-white border border-slate-200 shadow-2xl rounded-2xl z-[4000] p-2 w-64" style="pointer-events:auto;">
+    <div style="padding:8px 12px;font-size:9.5px;font-weight:900;color:#94a3b8;text-transform:uppercase;letter-spacing:0.1em;border-bottom:1px solid #f1f5f9;margin-bottom:4px;font-family:var(--mono);">🔧 จัดการท่อ</div>
+    <button class="ctx-menu-item" style="color:#2563eb;" onclick="openPipeProps()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>แก้ไขข้อมูลท่อ</button>
+    <div style="height:1px;background:#f1f5f9;margin:4px 0;"></div>
+    <button class="ctx-menu-item" onclick="insertAcc('valve')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><line x1="6" y1="6" x2="6" y2="18" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/><line x1="18" y1="6" x2="18" y2="18" stroke="#22c55e" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="12" r="5" fill="white" stroke="#22c55e" stroke-width="2"/></svg>ประตูน้ำ (Gate Valve)</button>
+    <button class="ctx-menu-item" onclick="insertAcc('prv')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="1" y="9" width="8" height="6" rx="2" fill="#f97316"/><rect x="15" y="9" width="8" height="6" rx="2" fill="#f97316"/><circle cx="12" cy="12" r="4" fill="#fff7ed" stroke="#f97316" stroke-width="1.5"/><text x="12" y="15.5" text-anchor="middle" font-size="6" font-weight="900" fill="#f97316">P</text></svg>PRV (ลดแรงดัน)</button>
+    <button class="ctx-menu-item" style="color:#0d9488;" onclick="insertAcc('check_valve')"><svg width="16" height="16" viewBox="0 0 32 22"><rect x="0" y="8" width="8" height="6" rx="1.5" fill="#0d9488"/><rect x="24" y="8" width="8" height="6" rx="1.5" fill="#0d9488"/><rect x="7" y="3" width="18" height="16" rx="3" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.5"/><polygon points="15,6 23,11 15,16" fill="#0d9488"/></svg>เช็ควาล์ว (Check Valve)</button>
+  </div>
+
+  <!-- DRAWER -->
+  <div id="drawer" class="drawer">
+    <div style="padding:18px 22px 14px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#0f172a 0%,#1a3460 100%);">
+      <div>
+        <div style="font-size:21px;font-weight:800;color:white;letter-spacing:-0.04em;font-family:'Space Grotesk',sans-serif;">PIPE<span style="color:#60a5fa;">-JS</span>&nbsp;<span style="color:#fbbf24;font-size:12px;vertical-align:middle;border:1px solid #fbbf24;border-radius:5px;padding:1px 7px;font-family:var(--mono);">PRO</span></div>
+        <div style="font-size:8.5px;color:#64748b;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;margin-top:3px;font-family:var(--mono);">BY คนไม่สัญจร | EPS ENGINE</div>
+      </div>
+      <button onclick="toggleDrawer()" style="width:32px;height:32px;border-radius:9px;background:rgba(255,255,255,0.08);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fas fa-times" style="color:#94a3b8;"></i></button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- TOOLS -->
+      <div>
+        <div class="sec-label">🛠 เครื่องมือวาดโครงข่าย</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <div class="tool-card" id="t-select"      onclick="setMode('select')">
+            <div class="tc-icon"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M5 3l14 9-7 1-4 7L5 3z" fill="#64748b" stroke="#64748b" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+            <span class="tc-label">เลือก/แก้ไข</span>
+          </div>
+          <div class="tool-card" id="t-junction"   onclick="setMode('junction')">
+            <div class="tc-icon"><svg width="26" height="26" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#3b82f6" stroke="white" stroke-width="2.5"/><circle cx="12" cy="12" r="2.5" fill="white"/></svg></div>
+            <span class="tc-label">จุดต่อ<br>Node</span>
+          </div>
+          <div class="tool-card" id="t-pipe"        onclick="setMode('pipe')">
+            <div class="tc-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none"><line x1="3" y1="12" x2="21" y2="12" stroke="#475569" stroke-width="4" stroke-linecap="round"/><circle cx="3" cy="12" r="2.5" fill="#60a5fa"/><circle cx="21" cy="12" r="2.5" fill="#60a5fa"/></svg></div>
+            <span class="tc-label">วางท่อ<br>Pipe</span>
+          </div>
+          <div class="tool-card" id="t-tank"        onclick="setMode('tank')">
+            <div class="tc-icon"><svg width="26" height="28" viewBox="0 0 26 28"><line x1="7" y1="22" x2="5" y2="28" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/><line x1="19" y1="22" x2="21" y2="28" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/><line x1="13" y1="22" x2="13" y2="28" stroke="#7c3aed" stroke-width="1.5" stroke-linecap="round"/><ellipse cx="13" cy="8" rx="9" ry="3" fill="#c4b5fd"/><rect x="4" y="8" width="18" height="14" fill="#8b5cf6"/><ellipse cx="13" cy="22" rx="9" ry="3" fill="#7c3aed"/><rect x="4" y="15" width="18" height="7" fill="#60a5fa" opacity="0.5"/><ellipse cx="13" cy="15" rx="9" ry="3" fill="#93c5fd" opacity="0.7"/><rect x="11" y="22" width="4" height="4" fill="#6d28d9"/></svg></div>
+            <span class="tc-label">ถังสูง<br>Tank</span>
+          </div>
+          <div class="tool-card" id="t-reservoir"  onclick="setMode('reservoir')">
+            <div class="tc-icon"><svg width="26" height="26" viewBox="0 0 26 26"><rect x="2" y="12" width="22" height="12" rx="2" fill="#0891b2"/><path d="M2 14 Q7 11 13 14 Q19 17 24 14" fill="none" stroke="white" stroke-width="1.5" opacity="0.7"/><path d="M2 17 Q7 14 13 17 Q19 20 24 17" fill="none" stroke="white" stroke-width="1.5" opacity="0.5"/><rect x="1" y="8" width="24" height="5" rx="1" fill="#0c4a6e"/><rect x="5" y="6" width="3" height="3" rx="0.5" fill="#0c4a6e"/><rect x="11" y="6" width="3" height="3" rx="0.5" fill="#0c4a6e"/><rect x="17" y="6" width="3" height="3" rx="0.5" fill="#0c4a6e"/></svg></div>
+            <span class="tc-label">แหล่งน้ำ<br>Reservoir</span>
+          </div>
+          <div class="tool-card" id="t-pump"        onclick="setMode('pump')">
+            <div class="tc-icon"><svg width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="9" fill="#22c55e" stroke="#15803d" stroke-width="1.5"/><path d="M13 13 L13 6 Q17 9 13 13Z" fill="white" opacity="0.9"/><path d="M13 13 L19 16 Q15 20 13 13Z" fill="white" opacity="0.9"/><path d="M13 13 L7 16 Q6 10 13 13Z" fill="white" opacity="0.9"/><circle cx="13" cy="13" r="2.5" fill="#15803d"/><rect x="0" y="11" width="5" height="4" rx="1" fill="#16a34a"/><rect x="21" y="11" width="5" height="4" rx="1" fill="#16a34a"/></svg></div>
+            <span class="tc-label">ปั๊มน้ำ<br>Pump</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RUN BUTTON -->
+      <div style="background:linear-gradient(135deg,#1e3a5f,#0f172a);border-radius:16px;padding:3px;">
+        <button onclick="calculate()" id="btn-run" style="width:100%;padding:14px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;font-weight:800;font-size:13px;border-radius:13px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:all 0.2s;font-family:var(--sans);" onmouseover="this.style.background='linear-gradient(135deg,#3b82f6,#2563eb)'" onmouseout="this.style.background='linear-gradient(135deg,#2563eb,#1d4ed8)'">
+          <svg width="15" height="15" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21" fill="#fbbf24"/></svg>
+          วิเคราะห์ระบบ (24-HR EPS)
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="#fbbf24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        </button>
+      </div>
+
+      <!-- PROJECT -->
+      <div style="border-top:1px solid #f1f5f9;padding-top:14px;">
+        <div class="sec-label">📁 จัดการโครงการ</div>
+        <input type="text" id="pjName" placeholder="ชื่อโครงการ..." style="width:100%;padding:11px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:13px;font-weight:700;outline:none;margin-bottom:10px;box-sizing:border-box;font-family:var(--sans);">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
+          <button onclick="saveData()"   style="background:#eff6ff;color:#2563eb;border:1.5px solid #bfdbfe;border-radius:12px;padding:10px 6px;font-size:10.5px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--sans);" onmouseover="this.style.background='#dbeafe'" onmouseout="this.style.background='#eff6ff'"><i class="fas fa-save" style="font-size:15px;"></i><span>บันทึก</span></button>
+          <button onclick="shareURL()"   style="background:#f0fdf4;color:#16a34a;border:1.5px solid #bbf7d0;border-radius:12px;padding:10px 6px;font-size:10.5px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--sans);" onmouseover="this.style.background='#dcfce7'" onmouseout="this.style.background='#f0fdf4'"><i class="fas fa-share-nodes" style="font-size:15px;"></i><span>แชร์</span></button>
+          <button onclick="clearData()"  style="background:#fff1f2;color:#ef4444;border:1.5px solid #fecdd3;border-radius:12px;padding:10px 6px;font-size:10.5px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:var(--sans);" onmouseover="this.style.background='#ffe4e6'" onmouseout="this.style.background='#fff1f2'"><i class="fas fa-trash-can" style="font-size:15px;"></i><span>ล้าง</span></button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+          <button onclick="exportCSV()"  style="background:#fffbeb;color:#d97706;border:1.5px solid #fde68a;border-radius:12px;padding:8px 6px;font-size:10px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--sans);" onmouseover="this.style.background='#fef3c7'" onmouseout="this.style.background='#fffbeb'"><i class="fas fa-file-csv"></i><span>Export CSV</span></button>
+          <button onclick="document.getElementById('file-upload').click()" style="background:#faf5ff;color:#9333ea;border:1.5px solid #e9d5ff;border-radius:12px;padding:8px 6px;font-size:10px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--sans);" onmouseover="this.style.background='#f3e8ff'" onmouseout="this.style.background='#faf5ff'"><i class="fas fa-folder-open"></i><span>เปิด JSON</span></button>
+          <input type="file" id="file-upload" style="display:none" accept=".json" onchange="importFile(event)">
+        </div>
+        <button onclick="exportJSON()" style="width:100%;margin-bottom:8px;background:#e0e7ff;color:#4f46e5;border:1.5px solid #c7d2fe;border-radius:12px;padding:8px 6px;font-size:10px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--sans);" onmouseover="this.style.background='#c7d2fe'" onmouseout="this.style.background='#e0e7ff'"><i class="fas fa-download"></i><span>บันทึก .json โครงการ</span></button>
+        <select id="pjList" onchange="loadData()" style="width:100%;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:12px;font-weight:700;background:white;outline:none;font-family:var(--sans);">
+          <option value="">-- โหลดงานที่บันทึกไว้ --</option>
+        </select>
+      </div>
+
+      <!-- DEMAND PATTERN PREVIEW -->
+      <div style="border-top:1px solid #f1f5f9;padding-top:14px;">
+        <div class="sec-label">📊 Diurnal Demand Pattern</div>
+        <div style="font-size:9.5px;color:#64748b;margin-bottom:6px;line-height:1.4;">กราฟรูปแบบการใช้น้ำ 24 ชม. ที่โปรแกรมใช้คูณกับ Base Demand อัตโนมัติ</div>
+        <div style="background:white;border:1px solid #e2e8f0;border-radius:12px;padding:10px;height:120px;">
+          <canvas id="patternChart"></canvas>
+        </div>
+      </div>
+
+      <!-- LEGEND -->
+      <div style="border-top:1px solid #f1f5f9;padding-top:14px;">
+        <div class="sec-label">🎨 Legend สีเส้นท่อ</div>
+        <div style="font-size:9px;color:#64748b;line-height:1.5;margin-bottom:8px;"><span style="display:inline-flex;align-items:center;gap:4px;"><span style="background:#ef4444;color:white;font-size:8px;font-weight:800;padding:1px 5px;border-radius:4px;">1.5</span> = ตัวเลขแดงใต้จุดต่อ คือค่า Demand (m³/h) แสดงเมื่อ zoom ≥ 15</span></div>
+        <div style="font-size:8.5px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">ก่อนคำนวณ — ขนาดท่อ</div>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px;">
+          <div class="legend-row"><div class="legend-pip" style="background:#ef4444;"></div>&lt; 100 mm — ท่อเล็กมาก</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#f97316;"></div>100 – 150 mm — ท่อเล็ก</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#f59e0b;"></div>150 – 250 mm — ท่อกลาง</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#22c55e;"></div>250 – 400 mm — ท่อมาตรฐาน</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#60a5fa;"></div>≥ 400 mm — ท่อใหญ่</div>
+        </div>
+        <div style="font-size:8.5px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:6px;">หลังคำนวณ — ความเร็วน้ำ</div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <div class="legend-row"><div class="legend-pip" style="background:#60a5fa;"></div>&lt; 0.6 m/s — ช้าเกินไป</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#22c55e;"></div>0.6 – 1.5 m/s — เหมาะสม ✓</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#f59e0b;"></div>1.5 – 2.5 m/s — เร็วเกินไป</div>
+          <div class="legend-row"><div class="legend-pip" style="background:#ef4444;"></div>&gt; 2.5 m/s — อันตราย!</div>
+        </div>
+      </div>
+
+      <!-- FORMULA INFO -->
+      <div style="border-top:1px solid #f1f5f9;padding-top:14px;">
+        <div class="sec-label">📐 สูตร Hazen-Williams</div>
+        <div style="background:#0f172a;border-radius:12px;padding:12px;color:#e2e8f0;font-family:var(--mono);font-size:9px;line-height:1.8;">
+          <div style="color:#60a5fa;font-weight:800;margin-bottom:4px;">// Friction Loss</div>
+          <div>h<sub>f</sub> = <span style="color:#fbbf24;">10.67 · L · Q<sup>1.852</sup></span></div>
+          <div style="margin-left:32px;">──────────────────</div>
+          <div style="margin-left:32px;">C<sup>1.852</sup> · D<sup>4.8704</sup></div>
+          <div style="color:#94a3b8;margin-top:6px;font-size:8px;">L=ความยาว(m) Q=อัตราไหล(m³/s)</div>
+          <div style="color:#94a3b8;font-size:8px;">C=Hazen-Williams C D=เส้นผ่าน(m)</div>
+          <div style="color:#34d399;margin-top:4px;font-size:8px;">// Newton-Raphson Iterative Solver</div>
+          <div style="color:#94a3b8;font-size:8px;">Convergence tol = 1×10⁻⁶</div>
+        </div>
+      </div>
+    </div>
+  </div><!-- /drawer -->
+
+  <!-- PROPERTIES PANEL -->
+  <div id="propPanel" class="hidden prop-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #f1f5f9;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <div id="pIcon" style="width:40px;height:40px;border-radius:12px;background:#eff6ff;display:flex;align-items:center;justify-content:center;border:1px solid #bfdbfe;"></div>
+        <div>
+          <h3 style="font-size:12px;font-weight:800;text-transform:uppercase;color:#0f172a;margin:0;font-family:var(--sans);" id="pType">Properties</h3>
+          <p id="pId" style="font-size:9px;color:#94a3b8;font-family:var(--mono);margin:2px 0 0;"></p>
+        </div>
+      </div>
+      <button onclick="closeProp()" style="width:32px;height:32px;border-radius:8px;border:1px solid #e2e8f0;background:white;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fas fa-times" style="color:#94a3b8;"></i></button>
+    </div>
+    <div id="pContent" style="overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;padding-right:2px;"></div>
+    <div id="propChartBox" class="chart-box hidden">
+      <div style="font-size:10px;font-weight:800;color:#64748b;margin-bottom:4px;font-family:var(--sans);" id="propChartTitle">24-Hour Trend</div>
+      <canvas id="propChartCanvas"></canvas>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #f1f5f9;">
+      <button onclick="saveProp()" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;padding:13px;border-radius:13px;font-size:11px;font-weight:800;text-transform:uppercase;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--sans);"><i class="fas fa-check"></i>บันทึก</button>
+      <button onclick="deleteEl()" style="background:white;border:1.5px solid #fecdd3;color:#ef4444;padding:13px;border-radius:13px;font-size:11px;font-weight:800;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--sans);"><i class="fas fa-trash"></i>ลบออก</button>
+    </div>
+  </div>
+
+  <!-- WARN PANEL -->
+  <div id="warnPanel" class="warn-panel">
+    <i class="fas fa-triangle-exclamation"></i>
+    <span id="warnMsg"></span>
+    <button onclick="document.getElementById('warnPanel').classList.remove('show')" style="background:rgba(255,255,255,0.2);border:none;color:white;border-radius:8px;padding:3px 8px;cursor:pointer;margin-left:auto;font-size:11px;">✕</button>
+  </div>
+
+  <!-- REPORT MODAL -->
+  <div id="reportModal" class="modal-overlay" onclick="if(event.target===this)closeReport()">
+    <div class="modal-box">
+      <div class="modal-hdr">
+        <div>
+          <div style="font-size:14px;font-weight:800;color:white;font-family:var(--sans);">📊 รายงานผลการวิเคราะห์ <span id="reportTimeStr" style="color:#fbbf24;font-size:12px;"></span></div>
+          <div style="font-size:9px;color:#64748b;font-family:var(--mono);margin-top:2px;" id="reportTimestamp"></div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button onclick="generateAISummary()" style="background:linear-gradient(135deg,#8b5cf6,#6d28d9);border:none;color:white;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:10px;font-weight:800;font-family:var(--sans);box-shadow:0 2px 8px rgba(139,92,246,0.4);"><i class="fas fa-magic"></i> ✨ AI สรุปผู้บริหาร</button>
+          <button onclick="exportCSV()" style="background:rgba(251,191,36,0.15);border:1px solid rgba(251,191,36,0.3);color:#fbbf24;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:10px;font-weight:800;font-family:var(--sans);"><i class="fas fa-file-csv"></i> CSV</button>
+          <button onclick="closeReport()" style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.08);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fas fa-times" style="color:#94a3b8;"></i></button>
+        </div>
+      </div>
+      <div class="modal-body" id="reportBody"></div>
+    </div>
+  </div>
+
+  <!-- ADVISOR MODAL -->
+  <div id="advisorModal" class="modal-overlay" onclick="if(event.target===this)document.getElementById('advisorModal').classList.remove('show')">
+    <div class="modal-box" style="max-width:500px;">
+      <div class="modal-hdr" style="background:linear-gradient(135deg,#f59e0b,#d97706);">
+        <div>
+          <div style="font-size:14px;font-weight:800;color:white;font-family:var(--sans);"><i class="fas fa-magic"></i> AI Advisor (แนะนำการปรับปรุง)</div>
+          <div style="font-size:9px;color:rgba(255,255,255,0.8);font-family:var(--sans);margin-top:2px;">วิเคราะห์จุดบกพร่องและคอขวดของระบบ</div>
+        </div>
+        <button onclick="document.getElementById('advisorModal').classList.remove('show')" style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.2);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fas fa-times" style="color:white;"></i></button>
+      </div>
+      <div class="modal-body" id="advisorBody"></div>
+    </div>
+  </div>
+
+  <!-- AI REPORT MODAL -->
+  <div id="aiReportModal" class="modal-overlay" onclick="if(event.target===this)this.classList.remove('show')">
+    <div class="modal-box" style="max-width:700px;">
+      <div class="modal-hdr" style="background:linear-gradient(135deg,#6d28d9,#4c1d95);">
+        <div>
+          <div style="font-size:14px;font-weight:800;color:white;font-family:var(--sans);">✨ AI Executive Summary</div>
+          <div style="font-size:9px;color:rgba(255,255,255,0.8);font-family:var(--sans);margin-top:2px;">วิเคราะห์เชิงลึกและสรุปผลโดย Gemini AI</div>
+        </div>
+        <button onclick="document.getElementById('aiReportModal').classList.remove('show')" style="width:32px;height:32px;border-radius:8px;background:rgba(255,255,255,0.2);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;"><i class="fas fa-times" style="color:white;"></i></button>
+      </div>
+      <div class="modal-body ai-markdown" id="aiReportContent" style="font-family:var(--sans);font-size:13px;line-height:1.6;color:#334155;"></div>
+    </div>
+  </div>
+
+  <!-- PIPE SIZE SELECTOR MODAL -->
+  <div id="pipeSelectModal" class="modal-overlay" style="z-index:5000;">
+    <div class="modal-box" style="max-width:320px;border-radius:20px;">
+      <div class="modal-hdr" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);padding:16px 20px;">
+        <div style="font-size:14px;font-weight:800;color:white;font-family:var(--sans);">🔵 เลือกขนาดท่อที่จะวาด</div>
+      </div>
+      <div class="modal-body" style="padding:20px;display:flex;flex-direction:column;gap:16px;">
+        <div>
+          <label style="font-size:11px;font-weight:800;color:#64748b;text-transform:uppercase;display:block;margin-bottom:8px;font-family:var(--sans);">ขนาดเส้นผ่านศูนย์กลาง (mm)</label>
+          <select id="newPipeSize" class="eng-input" style="font-size:14px;padding:12px;"></select>
+        </div>
+        <div style="display:flex;gap:10px;">
+          <button onclick="confirmPipeMode()" style="flex:1;background:var(--primary);color:white;padding:12px;border-radius:12px;font-size:12px;font-weight:800;border:none;cursor:pointer;font-family:var(--sans);">ยืนยันและเริ่มวาด</button>
+          <button onclick="cancelPipeMode()"  style="flex:1;background:#f1f5f9;color:#475569;padding:12px;border-radius:12px;font-size:12px;font-weight:800;border:none;cursor:pointer;font-family:var(--sans);">ยกเลิก</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="st-msg">⚡ READY</div>
+</div><!-- /ui-layer -->
+
+<!-- ─── APP ENTRY POINT ──────────────────────────────────── -->
+<script type="module" src="src/app.js"></script>
+
+<!-- ─── FIREBASE CLOUD SHARING (optional) ───────────────── -->
+<script type="module" src="src/services/cloudService.js"></script>
+
+</body>
+</html>
